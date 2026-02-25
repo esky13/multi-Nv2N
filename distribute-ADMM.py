@@ -18,6 +18,20 @@ K = 10.0  # constant reward for z_i
 D = np.random.uniform(0, 1, size=(P, E, E))*K + 2*K - 3*K*np.eye(E)
 c = np.random.uniform(0, 1, size=(P, E))*K + K
 
+K = 100
+D = np.array([[[  0.,           0.,           0.,           0.        ],
+  [  0.,           0.,         294.03464873,   0.        ],
+  [  0.,           0.,           0.,           0.        ],
+  [  0.,           0.,           0.,           0.        ]],
+ [[  0.,           0.,           0.,           0.        ],
+  [  0.,           0.,         288.12953028,   0.        ],
+  [  0.,           0.,           0.,           0.        ],
+  [  0.,           0.,           0.,           0.        ]]])
+c = np.array([[  0.,         199.01737416, 194.39424926,   0.        ],
+ [  0.,         197.5045218,  196.8925854,    0.        ]])
+P = 2
+E = 4
+
 rho = 2
 sigma = rho
 
@@ -57,7 +71,6 @@ for iter in range(500):
                 y_np[i, j]
             )
             S[j].Start = float(S_j_val)
-
         lin_expr1 = quicksum(D[i,j,k]*x[j,k] for j in range(E) for k in range(E))
         lin_expr2 = quicksum(c[i,j]*y[j] for j in range(E))
         quad_expr = quicksum(rho/2*(S[j]-zeta[i,j]+lambdaij[i,j]/rho)**2 
@@ -140,10 +153,19 @@ for i in range(P):
         for k in range(E):
             val += x_np[i,j,k]*D[i,j,k]
 print("Optimal value =", val)
+for i in range(P):
+    if z_np[i] > 0.5:
+        print("z:",i)
+    for j in range(E):
+        if y_np[i,j] > 0.5:
+            print("y:",i,j)
+        for k in range(E):
+            if x_np[i,j,k] > 0.5:
+                print("x:",i,j,k)
 
 iteration_n = 5
 available_j_lst = list(range(0, E))
-x_int, y_int, z_int = greedy_round(P, E, -D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 50)
+x_int, y_int, z_int = greedy_round(P, E, -D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 0)
 x_int, y_int, z_int, available_j_lst = repair_conflicts_by_j(x_int, y_int, z_int, -D, -c)
 val = np.sum(D*x_int)+np.sum(c*y_int)+K*np.sum(z_int)
 print("Optimal value =", val)
@@ -154,7 +176,7 @@ for i in range(iteration_n):
     for i in range(P):
         if z_int[i] == 1:
             z_int[i] = 0
-            best_choice = single_i_select(i,-D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 50)
+            best_choice = single_i_select(i,-D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 0)
             if best_choice[0] == 'z':
                 z_int[i] = 1
             elif best_choice[0] == 'y':
@@ -178,9 +200,11 @@ for i in range(P):
             if x_int[i][j][k] > 0.5:
                 print("x:",i,j,k)
 
+###
+print("######## greedy #########")
 iteration_n = 5
 available_j_lst = list(range(0, E))
-x_int, y_int, z_int = greedy_round(P, E, -D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 0)
+x_int, y_int, z_int = greedy_round(P, E, -D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 1)
 x_int, y_int, z_int, available_j_lst = repair_conflicts_by_j(x_int, y_int, z_int, -D, -c)
 val = np.sum(D*x_int)+np.sum(c*y_int)+K*np.sum(z_int)
 print("Optimal value =", val)
@@ -191,7 +215,7 @@ for i in range(iteration_n):
     for i in range(P):
         if z_int[i] == 1:
             z_int[i] = 0
-            best_choice = single_i_select(i,-D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 0)
+            best_choice = single_i_select(i,-D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 1)
             if best_choice[0] == 'z':
                 z_int[i] = 1
             elif best_choice[0] == 'y':

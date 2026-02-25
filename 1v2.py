@@ -231,25 +231,25 @@ if __name__ == "__main__":
 
             t += dt
 
-            # # --- 更新轨迹 ---
-            # P_hist.append(xP.copy())
-            # E1_hist.append(xE1.copy())
-            # E2_hist.append(xE2.copy())
+            # --- 更新轨迹 ---
+            P_hist.append(xP.copy())
+            E1_hist.append(xE1.copy())
+            E2_hist.append(xE2.copy())
 
-            # P_arr = np.array(P_hist)
-            # E1_arr = np.array(E1_hist)
-            # E2_arr = np.array(E2_hist)
+            P_arr = np.array(P_hist)
+            E1_arr = np.array(E1_hist)
+            E2_arr = np.array(E2_hist)
 
-            # p_traj.set_data(P_arr[:, 0], P_arr[:, 1])
-            # e1_traj.set_data(E1_arr[:, 0], E1_arr[:, 1])
-            # e2_traj.set_data(E2_arr[:, 0], E2_arr[:, 1])
+            p_traj.set_data(P_arr[:, 0], P_arr[:, 1])
+            e1_traj.set_data(E1_arr[:, 0], E1_arr[:, 1])
+            e2_traj.set_data(E2_arr[:, 0], E2_arr[:, 1])
 
-            # # --- 更新散点 ---
-            # p_point.set_offsets([xP])
-            # e1_point.set_offsets([xE1])
-            # e2_point.set_offsets([xE2])
+            # --- 更新散点 ---
+            p_point.set_offsets([xP])
+            e1_point.set_offsets([xE1])
+            e2_point.set_offsets([xE2])
 
-            # plt.pause(0.0001)
+            plt.pause(0.0001)
         print('time cost: ', t)
 
         # xP  = np.array([0.0, yP])

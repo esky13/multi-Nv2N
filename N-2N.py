@@ -130,8 +130,8 @@ class Visualizer:
         return []
 
 
-def run_simulation(M=3):
-    env = Environment(M=M)
+def run_simulation(M=3, N=6):
+    env = Environment(M=M, N=N)
     vis = Visualizer(env)
     ani = FuncAnimation(vis.fig, vis.update, interval=50)
     vis.ani = ani
@@ -144,4 +144,4 @@ def run_simulation(M=3):
 
 
 if __name__ == "__main__":
-    run_simulation(M=10)
+    run_simulation(M=5, N=11)

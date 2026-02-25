@@ -4,7 +4,7 @@ def greedy_round(I, E, cost_x, cost_y, cost_z, x_rel, y_rel, z_rel, available_j_
     """
     Per-i greedy rounding: choose one option for each i.
     Returns binary arrays x_int, y_int, z_int.
-    score = cost - beta * rel_value  (lower better)
+    score = beta * cost - rel_value  (lower better)
     """
     x_int = np.zeros((I, E, E), dtype=np.int8)
     y_int = np.zeros((I, E), dtype=np.int8)
@@ -25,11 +25,11 @@ def greedy_round(I, E, cost_x, cost_y, cost_z, x_rel, y_rel, z_rel, available_j_
 
 def single_i_select(i, cost_x, cost_y, cost_z, x_rel, y_rel, z_rel, available_j_lst, beta=1.0):
     # best initial: z
-    best_score = cost_z - beta * float(z_rel[i])
+    best_score = beta * cost_z - float(z_rel[i])
     best_choice = ('z', None)
 
     # y candidates
-    scores_y = cost_y[i] - beta * y_rel[i]
+    scores_y = beta * cost_y[i] - y_rel[i]
     j_y = int(np.argmin(scores_y[available_j_lst]))
     j_y = available_j_lst[j_y]
     if scores_y[j_y] < best_score:
@@ -37,7 +37,7 @@ def single_i_select(i, cost_x, cost_y, cost_z, x_rel, y_rel, z_rel, available_j_
         best_choice = ('y', j_y)
 
     # x candidates: take best j,k by score
-    scores_x = cost_x[i] - beta * x_rel[i]  # shape (E,E)
+    scores_x = beta * cost_x[i] - x_rel[i]  # shape (E,E)
     avail = np.array(available_j_lst)
     sub_scores = scores_x[np.ix_(avail, avail)]  # shape (len(avail), len(avail))
     idx_flat = int(np.argmin(sub_scores))
@@ -57,7 +57,6 @@ def repair_conflicts_by_j(x_int, y_int, z_int, cost_x, cost_y):
     Returns repaired x_int, y_int, z_int.
     """
     I, E, _ = x_int.shape
-    new_available_j_lst = []
     for j in range(E):
         users = []  # list of (i, type, info, cost)
         # y users
@@ -75,8 +74,6 @@ def repair_conflicts_by_j(x_int, y_int, z_int, cost_x, cost_y):
             for k in ks:
                 users.append((i, 'x', (k, j), cost_x[i, k, j]))
         if len(users) <= 1:
-            if len(users)  == 0:
-                new_available_j_lst.append(j)
             continue
         # sort by cost ascending (keep smallest cost)
         users_sorted = sorted(users, key=lambda t: t[3])
@@ -90,4 +87,23 @@ def repair_conflicts_by_j(x_int, y_int, z_int, cost_x, cost_y):
                 x_int[i_rem, j_rem, k_rem] = 0
             # give it fallback z
             z_int[i_rem] = 1
+    new_available_j_lst = []
+    for j in range(E):
+        users = []  # list of (i, type, info, cost)
+        # y users
+        yi_idx = np.where(y_int[:, j] == 1)[0]
+        for i in yi_idx:
+            users.append((i, 'y', j, cost_y[i,j]))
+        # x users where j is first index
+        for i in range(I):
+            ks = np.where(x_int[i, j, :] == 1)[0]
+            for k in ks:
+                users.append((i, 'x', (j, k), cost_x[i, j, k]))
+        # x users where j is second index
+        for i in range(I):
+            ks = np.where(x_int[i, :, j] == 1)[0]
+            for k in ks:
+                users.append((i, 'x', (k, j), cost_x[i, k, j]))
+        if len(users)  == 0:
+            new_available_j_lst.append(j)
     return x_int, y_int, z_int, new_available_j_lst

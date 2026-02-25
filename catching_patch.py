@@ -62,6 +62,15 @@ def maximize_t(alpha, xP, xE, xE2):
 
     return theta_opt, t_opt
 
+def get_strategy_from_mid_point(alpha, xP, xE1, xE2, theta):
+    dPE1 = np.linalg.norm(xP-xE1)
+    mid_target_x = (xE1[0]-alpha**2*xP[0])/(1-alpha**2)+alpha/(1-alpha**2)*dPE1*np.cos(theta)
+    mid_target_y = (xE1[1]-alpha**2*xP[1])/(1-alpha**2)+alpha/(1-alpha**2)*dPE1*np.sin(theta)
+    theta_P = np.arctan2(mid_target_y-xP[1], mid_target_x-xP[0])
+    theta_E1 = np.arctan2(mid_target_y-xE1[1], mid_target_x-xE1[0])
+    theta_E2 = np.arctan2(xE2[1]-mid_target_y, xE2[0]-mid_target_x)
+    return theta_P, theta_E1, theta_E2
+
 def visualize_circle(alpha, xP, xE, xE2, theta):
     # 准备向量
     xP = np.array(xP)
@@ -109,18 +118,3 @@ def visualize_circle(alpha, xP, xE, xE2, theta):
     ax.grid(True)
     plt.title("Visualization of xP, xE, xE2, x(theta) and Circle")
     plt.show()
-
-# alpha = 0.4
-# xP = np.array([0.0, 0.0])
-# xE = np.array([1.0, 0.5])
-# xE2 = np.array([0.8, -0.3])
-
-# theta_star, t_star = maximize_t(alpha, xP, xE, xE2)
-# print("Best θ =", theta_star)
-# print("Max t(θ) =", t_star)
-
-# visualize_circle(alpha, xP, xE, xE2, theta_star)
-# print("c:",c)
-# print("D:",D)
-# print("x:",x)
-# print("y:",y)
