@@ -2,7 +2,7 @@ import numpy as np
 import gurobipy
 from gurobipy import GRB
 import numpy.random as rnd
-from scipy.optimize import minimize_scalar
+from scipy.optimize import minimize_scalar, minimize
 import matplotlib.pyplot as plt
 
 rnd = np.random
@@ -50,17 +50,20 @@ def maximize_t(alpha, xP, xE, xE2):
     返回 (theta*, t(theta*))
     """
 
-    # scipy.minimize_scalar 只能求最小值，因此加负号
-    result = minimize_scalar(
-        lambda th: -t_value(th, alpha, xP, xE, xE2),
-        bounds=(-np.pi, np.pi),
-        method='bounded'
+    init_theta = np.arctan2(xE[1] - xP[1], xE[0] - xP[0])
+
+    # 使用 minimize（需要将单变量包装成数组）
+    result = minimize(
+        lambda th: -t_value(th[0], alpha, xP, xE, xE2),  # th是数组，取第一个元素
+        x0=[init_theta],  # 初始值作为数组
+        bounds=[(-np.pi, np.pi)],  # 边界也是数组形式
+        method='L-BFGS-B'  # 支持边界约束的方法
     )
 
     theta_opt = result.x
     t_opt = t_value(theta_opt, alpha, xP, xE, xE2)
 
-    return theta_opt, t_opt
+    return theta_opt[0], t_opt[0]
 
 def get_strategy_from_mid_point(alpha, xP, xE1, xE2, theta):
     dPE1 = np.linalg.norm(xP-xE1)

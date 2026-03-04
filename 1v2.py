@@ -1,5 +1,5 @@
 import numpy as np
-from catching_patch import maximize_t
+from catching_patch import maximize_t,t_value
 import matplotlib.pyplot as plt
 from scipy.optimize import fsolve, minimize
 
@@ -11,22 +11,22 @@ def visualize(xP, xE1, xE2, f_P, f_E1, f_E2):
     ax.grid(True, linestyle='--', alpha=0.4)
 
     # Draw points
-    ax.scatter([xP[0]], [xP[1]], c='blue', s=80, label="P")
-    ax.scatter([xE1[0]], [xE1[1]], c='red', s=80, label="E1")
-    ax.scatter([xE2[0]], [xE2[1]], c='green', s=80, label="E2")
+    ax.scatter([xP[0]], [xP[1]], c='blue', s=50, label="P")
+    ax.scatter([xE1[0]], [xE1[1]], c='red', s=50, label="E1")
+    ax.scatter([xE2[0]], [xE2[1]], c='green', s=50, label="E2")
 
     # Add labels
-    ax.text(xP[0],  xP[1],  " P",  fontsize=12, color='blue')
-    ax.text(xE1[0], xE1[1], " E1", fontsize=12, color='red')
-    ax.text(xE2[0], xE2[1], " E2", fontsize=12, color='green')
+    ax.text(xP[0],  xP[1],  "$\quad P$",  fontsize=12, color='blue')
+    ax.text(xE1[0], xE1[1], "$\quad E_1$", fontsize=12, color='red')
+    ax.text(xE2[0], xE2[1], "$\quad E_2$", fontsize=12, color='green')
 
     # Plot vectors starting at each point
     ax.arrow(xP[0],  xP[1],  f_P[0],  f_P[1],
-             color='blue',  width=0.01, length_includes_head=True)
+             color='blue',  width=0.025, length_includes_head=True)
     ax.arrow(xE1[0], xE1[1], f_E1[0], f_E1[1],
-             color='red',   width=0.01, length_includes_head=True)
+             color='red',   width=0.025, length_includes_head=True)
     ax.arrow(xE2[0], xE2[1], f_E2[0], f_E2[1],
-             color='green', width=0.01, length_includes_head=True)
+             color='green', width=0.025, length_includes_head=True)
 
     # Adjust plotting region
     all_pts = np.vstack([xP, xE1, xE2])
@@ -71,7 +71,7 @@ def get_strategy(alpha, xP, xE1, xE2):
     theta_P = np.arctan2(mid_target_y-xP[1], mid_target_x-xP[0])
     theta_E1 = np.arctan2(mid_target_y-xE1[1], mid_target_x-xE1[0])
     theta_E2 = np.arctan2(xE2[1]-mid_target_y, xE2[0]-mid_target_x)
-    return theta_P, theta_E1, theta_E2
+    return theta_P, theta_E1, theta_E2, t_star
 
 def get_control(theta,alpha):
     return alpha*np.array([np.cos(theta),np.sin(theta)], dtype=float)
@@ -131,12 +131,17 @@ def get_strategy_wsingular(xP,xE1,xE2,alpha):
         xE2 = tmp
     ######### 判断曲面类型
     surface_type = judge_singular_surface(xP,xE1,xE2,alpha)
+    t_min = 0
     if surface_type == None:
         # 正常情况
-        theta_P, theta_E1, theta_E2 = get_strategy(alpha, xP, xE1, xE2)
+        theta_P, theta_E1, theta_E2, t_min = get_strategy(alpha, xP, xE1, xE2)
     elif surface_type == 2:
         # 散射曲面
-        theta_P, theta_E1, theta_E2 = get_strategy(alpha, xP, xE1, xE2)
+        theta_P, theta_E1, theta_E2, t_min = get_strategy(alpha, xP, xE1, xE2)
+    elif surface_type == 3:
+        theta_P = np.arctan2(xE1[1]-xP[1],xE1[0]-xP[0])
+        theta_E1 = theta_P
+        theta_E2 = theta_P
     else:
         ############# 求解焦曲面情况下的策略
         theta_P = np.atan2((xE1[1]+xE2[1])/2-xP[1],(xE1[0]+xE2[0])/2-xP[0])
@@ -151,110 +156,138 @@ def get_strategy_wsingular(xP,xE1,xE2,alpha):
         tmp = theta_E1
         theta_E1 = theta_E2
         theta_E2 = tmp
-    return theta_P, theta_E1, theta_E2
+    return theta_P, theta_E1, theta_E2, t_min
 
 # ---------------------- Example ----------------------
 if __name__ == "__main__":
-    for yP in [-10,-5,-2,-1,0]:
+    for yP in [-5,-2,-1,0]:
     # for yP in [-2.2,-2.1,0,0.5,1]:
         xP  = np.array([0.0, yP])
         xE1 = np.array([-1.0, 1.0])
         xE2 = np.array([1.0, 1.0])
+
+# 1-[ 0.06527024 -0.22435868], theta:1.6845605533698254, target 1:4-[ 0.10954808 -0.07085821], target 2:6-[0.29157462 0.11716228]
+# 1-[ 0.06356745 -0.20945565], theta:0.739956151267037, target 1:4-[ 0.11190969 -0.06373973], target 2:6-[0.29586768 0.12331205]
+
+        xP = np.array([ 0.06527024, -0.22435868])
+        xE1 = np.array([ 0.10954808, -0.07085821])
+        xE2 = np.array([0.29157462, 0.11716228])
+
+        xP = np.array([ 0.06356745, -0.20945565])
+        xE1 = np.array([ 0.11190969, -0.06373973])
+        xE2 = np.array([0.29586768, 0.12331205])
+
+        theta = np.linspace(0,2*np.pi,50)
+        t = t_value(theta, 0.5, xP, xE1, xE2)
+        plt.plot(theta,t)
+        plt.show()
+
         xE = np.array([0,0])
         alpha = 0.5
 
-        dt = 0.01
-        t = 0
+        # dt = 0.01
+        # t = 0
 
-        single_catch = None
+        # single_catch = None
 
-        theta_star, t_star = maximize_t(alpha, xP, xE1, xE2)
-        print(t_star)
+        # theta_star, t_star = maximize_t(alpha, xP, xE1, xE2)
+        # print(t_star)
 
-        # 初始化绘图窗口
-        plt.ion()
-        fig, ax = plt.subplots()
-        ax.set_xlim(-20, 20)
-        ax.set_ylim(-20, 20)
-        ax.set_aspect("equal")
+        # # 初始化绘图窗口
+        # plt.ion()
+        # fig, ax = plt.subplots()
+        # ax.set_xlim(-20, 20)
+        # ax.set_ylim(-20, 20)
+        # ax.set_aspect("equal")
 
-        # 三个点的 scatter
-        p_point = ax.scatter([], [], c='blue', s=70, label='P')
-        e1_point = ax.scatter([], [], c='red', s=60, label='E1')
-        e2_point = ax.scatter([], [], c='green', s=60, label='E2')
+        # # 三个点的 scatter
+        # p_point = ax.scatter([], [], c='blue', s=70, label='P')
+        # e1_point = ax.scatter([], [], c='red', s=60, label='E1')
+        # e2_point = ax.scatter([], [], c='green', s=60, label='E2')
 
-        ax.legend()
+        # ax.legend()
 
-        # 轨迹线
-        p_traj, = ax.plot([], [], 'b--', linewidth=1)
-        e1_traj, = ax.plot([], [], 'r--', linewidth=1)
-        e2_traj, = ax.plot([], [], 'g--', linewidth=1)
+        # # 轨迹线
+        # p_traj, = ax.plot([], [], 'b--', linewidth=1)
+        # e1_traj, = ax.plot([], [], 'r--', linewidth=1)
+        # e2_traj, = ax.plot([], [], 'g--', linewidth=1)
 
-        # 储存轨迹
-        P_hist = []
-        E1_hist = []
-        E2_hist = []
+        # # 储存轨迹
+        # P_hist = []
+        # E1_hist = []
+        # E2_hist = []
 
-        while True:
-            if single_catch is not None:
-                theta = np.arctan2(xE[1]-xP[1],xE[0]-xP[0])
-                f_P = get_control(theta, 1)
-                f_E = get_control(theta,alpha)
-                xP += f_P*dt
-                xE += f_E*dt
-                if single_catch == 1:
-                    xE1 = xE.copy()
-                else:
-                    xE2 = xE.copy()
-                if np.linalg.norm(xP-xE) < 1e-2:
-                    break
-            else:
-                if np.linalg.norm(xP-xE1) < 1e-2:
-                    xE = xE2.copy()
-                    single_catch = 2
-                elif np.linalg.norm(xP-xE2) < 1e-2:
-                    xE = xE1.copy()
-                    single_catch = 1
+        # while True:
+        #     if single_catch is not None:
+        #         theta = np.arctan2(xE[1]-xP[1],xE[0]-xP[0])
+        #         f_P = get_control(theta, 1)
+        #         f_E = get_control(theta,alpha)
+        #         xP += f_P*dt
+        #         xE += f_E*dt
+        #         if single_catch == 1:
+        #             xE1 = xE.copy()
+        #         else:
+        #             xE2 = xE.copy()
+        #         if np.linalg.norm(xP-xE) < 1e-2:
+        #             break
+        #     else:
+        #         if np.linalg.norm(xP-xE1) < 1e-2:
+        #             xE = xE2.copy()
+        #             single_catch = 2
+        #         elif np.linalg.norm(xP-xE2) < 1e-2:
+        #             xE = xE1.copy()
+        #             single_catch = 1
                 
-                theta_P, theta_E1, theta_E2 = get_strategy_wsingular(xP,xE1,xE2,alpha)
-                # if np.linalg.norm(xP-xE1) > np.linalg.norm(xP-xE2):
-                #     theta_P, theta_E2, theta_E1 = get_strategy(alpha,xP,xE2,xE1)
-                # else:
-                #     theta_P, theta_E1, theta_E2 = get_strategy(alpha,xP,xE1,xE2)
-                f_P = get_control(theta_P,1)
-                f_E1 = get_control(theta_E1,alpha)
-                f_E2 = get_control(theta_E2,alpha)
+        #         theta_P, theta_E1, theta_E2 = get_strategy_wsingular(xP,xE1,xE2,alpha)
+        #         # if np.linalg.norm(xP-xE1) > np.linalg.norm(xP-xE2):
+        #         #     theta_P, theta_E2, theta_E1 = get_strategy(alpha,xP,xE2,xE1)
+        #         # else:
+        #         #     theta_P, theta_E1, theta_E2 = get_strategy(alpha,xP,xE1,xE2)
+        #         f_P = get_control(theta_P,1)
+        #         f_E1 = get_control(theta_E1,alpha)
+        #         f_E2 = get_control(theta_E2,alpha)
 
-                xP += f_P*dt
-                xE1 += f_E1*dt
-                xE2 += f_E2*dt
+        #         xP += f_P*dt
+        #         xE1 += f_E1*dt
+        #         xE2 += f_E2*dt
 
-            t += dt
+        #     t += dt
 
-            # --- 更新轨迹 ---
-            P_hist.append(xP.copy())
-            E1_hist.append(xE1.copy())
-            E2_hist.append(xE2.copy())
+        #     # --- 更新轨迹 ---
+        #     P_hist.append(xP.copy())
+        #     E1_hist.append(xE1.copy())
+        #     E2_hist.append(xE2.copy())
 
-            P_arr = np.array(P_hist)
-            E1_arr = np.array(E1_hist)
-            E2_arr = np.array(E2_hist)
+        #     P_arr = np.array(P_hist)
+        #     E1_arr = np.array(E1_hist)
+        #     E2_arr = np.array(E2_hist)
 
-            p_traj.set_data(P_arr[:, 0], P_arr[:, 1])
-            e1_traj.set_data(E1_arr[:, 0], E1_arr[:, 1])
-            e2_traj.set_data(E2_arr[:, 0], E2_arr[:, 1])
+        #     p_traj.set_data(P_arr[:, 0], P_arr[:, 1])
+        #     e1_traj.set_data(E1_arr[:, 0], E1_arr[:, 1])
+        #     e2_traj.set_data(E2_arr[:, 0], E2_arr[:, 1])
 
-            # --- 更新散点 ---
-            p_point.set_offsets([xP])
-            e1_point.set_offsets([xE1])
-            e2_point.set_offsets([xE2])
+        #     # --- 更新散点 ---
+        #     p_point.set_offsets([xP])
+        #     e1_point.set_offsets([xE1])
+        #     e2_point.set_offsets([xE2])
 
-            plt.pause(0.0001)
-        print('time cost: ', t)
+        #     plt.pause(0.0001)
+        # print('time cost: ', t)
 
-        # xP  = np.array([0.0, yP])
-        # xE1 = np.array([-1.0, 1.0])
-        # xE2 = np.array([1.0, 1.0])
+        surface_type = judge_singular_surface(xP,xE1,xE2,alpha)
+        if surface_type == 1:
+            print("焦曲面")
+        elif surface_type == 2:
+            print("散射曲面")
+        
+        # 策略绘图
+        theta_P, theta_E1, theta_E2, t_min = get_strategy_wsingular(xP,xE1,xE2,alpha)
+        print(f"theta P:{theta_P}, t:{t_min}")
+        f_P = get_control(theta_P,1)
+        f_E1 = get_control(theta_E1,alpha)
+        f_E2 = get_control(theta_E2,alpha)
+        visualize(xP,xE1,xE2,f_P,f_E1,f_E2)
+
         # # 先抓E1
         # theta_P_1, theta_E1_1, theta_E2_1 = get_strategy(alpha, xP, xE1, xE2)
 
@@ -263,6 +296,7 @@ if __name__ == "__main__":
         # f_E1 = get_control(theta_E1_1,alpha)
         # f_E2 = get_control(theta_E2_1,alpha)
         # f = np.hstack([f_P,f_E1,f_E2])
+
 
         # # 指向区域2的法向量
         # n = compute_n(xP, xE1, xE2)
@@ -276,7 +310,7 @@ if __name__ == "__main__":
         # else:
         #     print("由区域1返回区域1")
 
-        # 先抓E2
+        # # 先抓E2
         # theta_P_2, theta_E2_2, theta_E1_2 = get_strategy(alpha, xP, xE2, xE1)
 
         # # 先抓E2的方程
@@ -315,8 +349,8 @@ if __name__ == "__main__":
         # else:
         #     print("f(x,P(2),E(1))进入2，看上去是EFS")
 
-        ############# 求解焦曲面情况下的策略
-        # 使用区域1协态求解E策略
+        # ############ 求解焦曲面情况下的策略
+        # # 使用区域1协态求解E策略
         # theta_P_s = np.atan2((xE1[1]+xE2[1])/2-xP[1],(xE1[0]+xE2[0])/2-xP[0])
         # phi = np.atan2(xE2[1]-xE1[1],xE2[0]-xE1[0])
 

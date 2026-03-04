@@ -56,7 +56,9 @@ def find_theta(lambda_P, lambda_E1, lambda_E2, theta_P, phi, alpha):
     return theta_solution
 
 def judge_singular_surface(xP, xE1, xE2, alpha):
-    # retrun 1: focal surface, 2: dispersal surface
+    # retrun 1: focal surface, 2: dispersal surface, 3: focal surface(猜测，三个智能体在同一条直线上)
+    if abs(np.arctan2(xE1[1]-xP[1],xE1[0]-xP[0])-np.arctan2(xE2[1]-xP[1],xE2[0]-xP[0]))<5*np.pi/180:
+        return 3
     if np.abs(np.linalg.norm(xP-xE1) - np.linalg.norm(xP-xE2))>1e-5:
         return None
     # 先抓E1

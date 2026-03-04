@@ -32,11 +32,17 @@ c = np.array([[  0.,         199.01737416, 194.39424926,   0.        ],
 P = 2
 E = 4
 
-rho = 2
-sigma = rho
+data = np.load("data.npz")
+D = data["D"]
+c = data["c"]
+P = 5
+E = 9
 
-epsilon_abs = 3e-3
-epsilon_rel = 2e-3
+rho = 150
+sigma = rho*P
+
+epsilon_abs = 1e-4
+epsilon_rel = 1e-3
 
 zeta = np.zeros((P,E))
 lambdaij = np.zeros((P,E))
@@ -110,7 +116,7 @@ for iter in range(500):
     # lambda w
     alpha = rho
     lambdaij = lambdaij + alpha*(SUMx_k+SUMx_j+y_np-zeta)
-    w = w + alpha*(np.maximum(np.sum(zeta,0),1)-1)
+    w = w + alpha*(np.sum(zeta,0)-1)
 
     end = time.time()
     total_time += (end-start)
@@ -132,7 +138,7 @@ for iter in range(500):
     #     rho /= 2
     # elif 10*s_norm < r_norm:
     #     rho *= 2
-    print(s_norm,'-',epsilon_s,r_norm,'-',epsilon_r)
+    print(s_norm,'-',epsilon_s,r_norm,f"({r_norm1},{r_norm2})",'-',epsilon_r)
 
     if s_norm < epsilon_s and r_norm < epsilon_r:
         break
@@ -204,7 +210,8 @@ for i in range(P):
 print("######## greedy #########")
 iteration_n = 5
 available_j_lst = list(range(0, E))
-x_int, y_int, z_int = greedy_round(P, E, -D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 1)
+x_int, y_int, z_int = greedy_round(P, E, -D, -c, -K, np.zeros_like(x_np), np.zeros_like(y_np), np.zeros_like(z_np), available_j_lst, beta = 1)
+
 x_int, y_int, z_int, available_j_lst = repair_conflicts_by_j(x_int, y_int, z_int, -D, -c)
 val = np.sum(D*x_int)+np.sum(c*y_int)+K*np.sum(z_int)
 print("Optimal value =", val)
@@ -215,7 +222,7 @@ for i in range(iteration_n):
     for i in range(P):
         if z_int[i] == 1:
             z_int[i] = 0
-            best_choice = single_i_select(i,-D, -c, -K, x_np, y_np, z_np, available_j_lst, beta = 1)
+            best_choice = single_i_select(i,-D, -c, -K, np.zeros_like(x_np), np.zeros_like(y_np), np.zeros_like(z_np), available_j_lst, beta = 1)
             if best_choice[0] == 'z':
                 z_int[i] = 1
             elif best_choice[0] == 'y':

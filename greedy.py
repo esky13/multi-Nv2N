@@ -24,10 +24,11 @@ def greedy_round(I, E, cost_x, cost_y, cost_z, x_rel, y_rel, z_rel, available_j_
     return x_int, y_int, z_int
 
 def single_i_select(i, cost_x, cost_y, cost_z, x_rel, y_rel, z_rel, available_j_lst, beta=1.0):
-    # best initial: z
-    best_score = beta * cost_z - float(z_rel[i])
-    best_choice = ('z', None)
+    # # best initial: z
+    # best_score = beta * cost_z - float(z_rel[i])
+    # best_choice = ('z', None)
 
+    best_score = np.inf
     # y candidates
     scores_y = beta * cost_y[i] - y_rel[i]
     j_y = int(np.argmin(scores_y[available_j_lst]))

@@ -9,15 +9,18 @@ from greedy import greedy_round, repair_conflicts_by_j, single_i_select
 from catching_patch import maximize_t, get_single_t, get_strategy_from_mid_point
 from singular_strategy import get_strategy_wsingular
 
+import copy
+
 # ================================================================
 # 基础 Agent 类
 # ================================================================
 class Agent:
-    def __init__(self, x, y, speed=0.05):
+    def __init__(self, name, x, y, speed=0.05):
         self.pos = np.array([x, y], dtype=float)
         self.speed = speed
         self.history = [self.pos.copy()]
         self.alive = True
+        self.name = name
 
     def step(self, v, u):
         if not self.alive:
@@ -65,18 +68,26 @@ class Environment:
         self.alpha = 0.5
 
         self.t = 0
+        self.count = 0
+        self.update = False
+        self.val = 0
 
+        map_size = float(self.M)/10
+        offset = map_size/3
         # 初始化捕者（随机）
-        for _ in range(M):
-            x, y = np.random.uniform(-1, 1), np.random.uniform(-1, 1)
-            self.pursuers.append(Pursuer(x, y, speed=0.03))
+        for i in range(M):
+            x, y = np.random.uniform(-map_size-offset, map_size-offset), np.random.uniform(-map_size-offset, map_size-offset)
+            self.pursuers.append(Pursuer(str(i), x, y, speed=0.03))
 
         # 初始化逃者（随机）
-        for _ in range(self.N):
-            x, y = np.random.uniform(-1, 1), np.random.uniform(-1, 1)
-            self.evaders.append(Evader(x, y, speed=0.03*self.alpha))
+        for j in range(self.N):
+            x, y = np.random.uniform(-map_size+offset, map_size+offset), np.random.uniform(-map_size+offset, map_size+offset)
+            self.evaders.append(Evader(str(j), x, y, speed=0.03*self.alpha))
+        
+        self.pursuers_vis = copy.deepcopy(self.pursuers)
+        self.evaders_vis = copy.deepcopy(self.evaders)
 
-        self.capture_radius = 0.05
+        self.capture_radius = 0.02
 
         self.x_np = np.zeros((M, self.N, self.N))
         self.y_np = np.zeros((M, self.N))
@@ -90,33 +101,274 @@ class Environment:
         self.w = np.zeros(self.N)
 
     def check_capture(self):
+        self.update = False
         for p in self.pursuers:
-            for j, e in enumerate(self.evaders):
+            for j in reversed(range(len(self.evaders))):
+                e = self.evaders[j]
                 if e.alive and np.linalg.norm(p.pos - e.pos) < self.capture_radius:
                     e.alive = False  # 被抓捕
-                    print("Evader ", j, " captured at:", e.pos)
-                    plt.savefig(f"./fig/mid/evader{j}_capture.png", dpi=300)
+                    self.evaders_vis[int(e.name)].alive = False
+                    self.update = True
+                    print("Evader ", e.name, " captured at:", e.pos, "T,", self.t)
+                    plt.savefig(f"./fig/mid/evader{e.name}_capture.png", dpi=300,bbox_inches='tight')
+                    if (self.N-2*self.M)>0:
+                        self.extend_M -= 1
+                        self.x_relax = self.x_relax[:-1]
+                        self.y_relax = self.y_relax[:-1]
+                        self.z_relax = self.z_relax[:-1]
+                        self.zeta = self.zeta[:-1]
+                        self.lambdaij = self.lambdaij[:-1]
+                    self.N = self.N-1
+                    del self.evaders[j]
+                    self.x_np = np.delete(self.x_np, j, axis=1)
+                    self.x_np = np.delete(self.x_np, j, axis=2)
+                    self.y_np = np.delete(self.y_np, j, axis=1)
+                    self.x_relax = np.delete(self.x_relax, j, axis=1)
+                    self.x_relax = np.delete(self.x_relax, j, axis=2)
+                    self.y_relax = np.delete(self.y_relax, j, axis=1)
 
+                    self.zeta = np.delete(self.zeta, j, axis=1)
+                    self.lambdaij = np.delete(self.lambdaij, j, axis=1)
+                    self.w = np.delete(self.w, j)
+
+    def allocate_2step_test(self):
+
+        print("### optimal allocate round 1 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        start = time.time()
+        self.allocate()
+        end = time.time()
+        allocate_time = end-start
+        print('optimal allocate computation time:', allocate_time)
+
+        print('total time:', cost_maxtrix_time + allocate_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+        self.get_xy_matches()
+        for i in range(self.M):
+            theta_P1 = self.get_strategy(i)
+            if theta_P1:
+                self.pursuers[i].step(2, theta_P1)
+        for j in range(self.N):
+            thetaE = self.evaders[j].compute_action(self)
+            self.evaders[j].step(2, thetaE)
+        self.check_capture()
+        print("### optimal allocate round 2 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        start = time.time()
+        self.allocate()
+        end = time.time()
+        allocate_time = end-start
+        print('optimal allocate computation time:', allocate_time)
+
+        print('total time:', cost_maxtrix_time + allocate_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+        self.get_xy_matches()
+        for i in range(self.M):
+            theta_P1 = self.get_strategy(i)
+            if theta_P1:
+                self.pursuers[i].step(2, theta_P1)
+        for j in range(self.N):
+            thetaE = self.evaders[j].compute_action(self)
+            self.evaders[j].step(2, thetaE)
+        self.check_capture()
+        print("### optimal allocate round 3 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        start = time.time()
+        self.allocate()
+        end = time.time()
+        allocate_time = end-start
+        print('optimal allocate computation time:', allocate_time)
+
+        print('total time:', cost_maxtrix_time + allocate_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+    def ADMM_2step_test(self):
+
+        print("### ADMM round 1 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        ADMM_time = self.ADMM()
+        print('ADMM computation time:', ADMM_time)
+
+        print('total time:', cost_maxtrix_time + ADMM_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+        self.get_xy_matches()
+        for i in range(self.M):
+            theta_P1 = self.get_strategy(i)
+            if theta_P1:
+                self.pursuers[i].step(2, theta_P1)
+        for j in range(self.N):
+            thetaE = self.evaders[j].compute_action(self)
+            self.evaders[j].step(2, thetaE)
+        self.check_capture()
+        print("### ADMM round 2 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        ADMM_time = self.ADMM()
+        print('ADMM computation time:', ADMM_time)
+
+        print('total time:', cost_maxtrix_time + ADMM_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+        self.get_xy_matches()
+        for i in range(self.M):
+            theta_P1 = self.get_strategy(i)
+            if theta_P1:
+                self.pursuers[i].step(2, theta_P1)
+        for j in range(self.N):
+            thetaE = self.evaders[j].compute_action(self)
+            self.evaders[j].step(2, thetaE)
+        self.check_capture()
+        print("### ADMM round 3 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        ADMM_time = self.ADMM()
+        print('ADMM computation time:', ADMM_time)
+
+        print('total time:', cost_maxtrix_time + ADMM_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+    def greedy_2step_test(self):
+
+        print("### greedy round 1 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        start = time.time()
+        self.greedy_allocate()
+        end = time.time()
+        greedy_time = end-start
+        print('greedy computation time:', greedy_time)
+
+        print('total time:', cost_maxtrix_time + greedy_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+        self.get_xy_matches()
+        for i in range(self.M):
+            theta_P1 = self.get_strategy(i)
+            if theta_P1:
+                self.pursuers[i].step(2, theta_P1)
+        for j in range(self.N):
+            thetaE = self.evaders[j].compute_action(self)
+            self.evaders[j].step(2, thetaE)
+        self.check_capture()
+        print("### greedy round 2 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        start = time.time()
+        self.greedy_allocate()
+        end = time.time()
+        greedy_time = end-start
+        print('greedy computation time:', greedy_time)
+
+        print('total time:', cost_maxtrix_time + greedy_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+
+        self.get_xy_matches()
+        for i in range(self.M):
+            theta_P1 = self.get_strategy(i)
+            if theta_P1:
+                self.pursuers[i].step(2, theta_P1)
+        for j in range(self.N):
+            thetaE = self.evaders[j].compute_action(self)
+            self.evaders[j].step(2, thetaE)
+        self.check_capture()
+        print("### greedy round 3 ###")
+        start = time.time()
+        self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
+        end = time.time()
+        cost_maxtrix_time = (end-start)/self.M
+        print('cost matrix computation time:', cost_maxtrix_time)
+
+        start = time.time()
+        self.greedy_allocate()
+        end = time.time()
+        greedy_time = end-start
+        print('greedy computation time:', greedy_time)
+
+        print('total time:', cost_maxtrix_time + greedy_time)
+        val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        print("score: ", val)
+    
     def step(self):
-        self.t += 0.05
+        self.t += 0.025
+        self.count += 1
         start = time.time()
         self.D, self.c, self.K, self.extend_D, self.extend_c = self.get_D()
         end = time.time()
         # print('cost matrix computation time:', end-start)
 
+        prev_val = self.val
+        prev_x = self.x_np
+        prev_y = self.y_np
+        prev_z = self.z_np
+
         # self.greedy_allocate()
-        self.allocate()
-        # self.ADMM()
+        # self.allocate()
+        self.ADMM()
+
+        self.val = self.cal_val(self.x_np,self.y_np,self.z_np)
+        if np.abs(self.val-prev_val)<20 and not self.update:
+            self.x_np = prev_x
+            self.y_np = prev_y
+            self.z_np = prev_z
 
         self.get_xy_matches()
 
         for i in range(self.M):
             theta_P1 = self.get_strategy(i)
             if theta_P1:
-                self.pursuers[i].step(1, theta_P1)
+                self.pursuers[i].step(0.5, theta_P1)
+                self.pursuers_vis[i].step(0.5, theta_P1)
         for j in range(self.N):
             thetaE = self.evaders[j].compute_action(self)
-            self.evaders[j].step(1, thetaE)
+            self.evaders[j].step(0.5, thetaE)
+            self.evaders_vis[int(self.evaders[j].name)].step(0.5, thetaE)
         self.check_capture()
         
         Alive = False
@@ -167,6 +419,9 @@ class Environment:
                     array_extend_c[i,j] = 0
                     continue
                 array_extend_c[i,j] = K
+        # np.savez("data.npz",
+        #  D=array_D,
+        #  c=array_c)
         return array_D, array_c, K, array_extend_D, array_extend_c
     
     def get_closest_p(self,posE):
@@ -251,34 +506,15 @@ class Environment:
                 self.y_np[i, j] = y[i, j].X
                 for k in range(N):
                     self.x_np[i, j, k] = x[i, j, k].X
-        val = self.cal_val(self.x_np,self.y_np,self.z_np)
-        # print("normal:")
-        # for i in range(self.M):
-        #     if z[i].X > 0.5:
-        #         print(f"z:{i}, cost: {self.K}")
-        #     for j in range(N):
-        #         if y[i, j].X > 0.5:
-        #             print(f"y:({i},{j}), cost: {self.c[i,j]}")
-        #         for k in range(N):
-        #             if x[i, j, k].X > 0.5:
-        #                 print(f"x:({i},{j},{k}), cost: {self.D[i,j,k]}")
-        # print("dummy:")
-        # for i in range(self.M,self.extend_M):
-        #     if z[i].X > 0.5:
-        #         print(f"z:{i}, cost: {self.K}")
-        #     for j in range(N):
-        #         if y[i, j].X > 0.5:
-        #             print(f"y:({i},{j}), cost: {self.extend_c[i,j]}")
-        #         for k in range(N):
-        #             if x[i, j, k].X > 0.5:
-        #                 print(f"x:({i},{j},{k}), cost: {self.extend_D[i,j,k]}")
-        print("Optimal value:", val)
         return
     
     def get_xy_matches(self):
 
         self.x_matches = []
         self.y_matches = []
+
+        self.x_matches_vis = []
+        self.y_matches_vis = []
 
         M = self.M
         N = self.N
@@ -287,26 +523,30 @@ class Environment:
             for j in range(N):
                 if self.y_np[i,j] > 0.5:
                     self.x_matches.append((i,j))
+                    self.x_matches_vis.append((i,int(self.evaders[j].name)))
                 for k in range(N):
                     if self.x_np[i,j,k] > 0.5:
                         self.x_matches.append((i,j))
                         self.y_matches.append((i,k))
 
-        print(self.x_matches, self.y_matches)
+                        self.x_matches_vis.append((i,int(self.evaders[j].name)))
+                        self.y_matches_vis.append((i,int(self.evaders[k].name)))
+
+        # print(self.x_matches, self.y_matches)
         return self.x_matches, self.y_matches
     
     def cal_val(self,x_np,y_np,z_np):
         val = np.sum(self.D*x_np)+np.sum(self.c*y_np)+self.K*np.sum(z_np)
         return val
     
-    def ADMM(self,rho = 2, epsilon_abs = 1e-2, epsilon_rel = 1e-3, max_iter = 30):
+    def ADMM(self,rho = 150, epsilon_abs = 1e-4, epsilon_rel = 1e-3, max_iter = 30):
         P = self.extend_M
         E = self.N
         K = self.K
         D = self.extend_D
         c = self.extend_c
 
-        sigma = rho
+        sigma = P*rho
 
         prev_zeta = self.zeta.copy()
         total_time = 0
@@ -381,16 +621,15 @@ class Environment:
             self.lambdaij = self.lambdaij + alpha*(SUMj-zeta)
             self.w = self.w + alpha*(np.sum(zeta,0)-1)
 
-            end = time.time()
-            total_time += (end-start)
-
             r_norm1 = np.linalg.norm(np.sum(zeta,0)-1)
             r_norm2 = np.linalg.norm(SUMj-zeta)
             r_norm = np.sqrt(r_norm1**2+r_norm2**2)
             s_norm = rho*np.linalg.norm(prev_zeta - zeta)
             epsilon_s = np.sqrt(P*E)*epsilon_abs + epsilon_rel*np.sqrt(np.linalg.norm(self.lambdaij)**2+np.linalg.norm(self.w)**2)
             epsilon_r = np.sqrt(P*E+E)*epsilon_abs + epsilon_rel*np.maximum(np.linalg.norm(SUMj),np.linalg.norm(zeta))
-            # print(s_norm,'-',epsilon_s,r_norm,'-',epsilon_r)
+            
+            end = time.time()
+            total_time += (end-start)
 
             if s_norm < epsilon_s and r_norm < epsilon_r:
                 break
@@ -399,17 +638,19 @@ class Environment:
         self.zeta = zeta
         if iter == max_iter - 1:
             print("reached MAX_ITER")
-        print("ADMM iter:", iter)
-        print("ADMM time:", total_time)
+        # print("ADMM iter:", iter)
 
+        start = time.time()
         iteration_n = 5
         available_j_lst = list(range(0, E))
         x_np, y_np, z_np = greedy_round(P, E, -D, -c, -K, self.x_relax, self.y_relax, self.z_relax, available_j_lst, beta = 0)
         x_np, y_np, z_np, available_j_lst = repair_conflicts_by_j(x_np, y_np, z_np, -D, -c)
         val = self.cal_val(x_np[0:self.M,:,:],y_np[0:self.M,:],z_np[0:self.M])
         prev_optiv = val
-        for iter in range(iteration_n):
+        while True:
             if len(available_j_lst) == 0:
+                break
+            if np.all(z_np == 0):
                 break
             for i in range(P):
                 if z_np[i] == 1:
@@ -424,37 +665,16 @@ class Environment:
                         x_np[i, j, k] = 1
             x_np, y_np, z_np, available_j_lst = repair_conflicts_by_j(x_np, y_np, z_np, -D, -c)
             val = self.cal_val(x_np[0:self.M,:,:],y_np[0:self.M,:],z_np[0:self.M])
-            if np.abs(prev_optiv - val)<1e-2:
-                break
+            # if np.abs(prev_optiv - val)<1e-2:
+            #     break
             prev_optiv = val
         self.x_np = x_np[0:self.M,:,:]
         self.y_np = y_np[0:self.M,:]
         self.z_np = z_np[0:self.M]
+        end = time.time()
+        total_time += (end-start)
 
-        print("ADMM value:", val)
-
-        # print("ADMM normal:")
-        # for i in range(self.M):
-        #     if z_np[i] > 0.5:
-        #         print(f"z:{i}, cost: {self.K}")
-        #     for j in range(E):
-        #         if y_np[i, j] > 0.5:
-        #             print(f"y:({i},{j}), cost: {self.c[i,j]}")
-        #         for k in range(E):
-        #             if x_np[i, j, k] > 0.5:
-        #                 print(f"x:({i},{j},{k}), cost: {self.D[i,j,k]}")
-        # print("dummy:")
-        # for i in range(self.M,self.extend_M):
-        #     if z[i].X > 0.5:
-        #         print(f"z:{i}, cost: {self.K}")
-        #     for j in range(N):
-        #         if y[i, j].X > 0.5:
-        #             print(f"y:({i},{j}), cost: {self.extend_c[i,j]}")
-        #         for k in range(N):
-        #             if x[i, j, k].X > 0.5:
-        #                 print(f"x:({i},{j},{k}), cost: {self.extend_D[i,j,k]}")
-
-        return
+        return total_time
 
     def greedy_allocate(self):
         P = self.M
@@ -464,7 +684,7 @@ class Environment:
         c = self.c
 
         available_j_lst = list(range(0, E))
-        x_np, y_np, z_np = greedy_round(P, E, -D, -c, -K, self.x_relax, self.y_relax, self.z_relax, available_j_lst, beta = 0)
+        x_np, y_np, z_np = greedy_round(P, E, -D, -c, -K, np.zeros_like(self.x_relax), np.zeros_like(self.y_relax), np.zeros_like(self.z_relax), available_j_lst, beta = 1)
         x_np, y_np, z_np, available_j_lst = repair_conflicts_by_j(x_np, y_np, z_np, -D, -c)
         val = self.cal_val(x_np,y_np,z_np)
         prev_optiv = val
@@ -474,7 +694,7 @@ class Environment:
             for i in range(P):
                 if z_np[i] == 1:
                     z_np[i] = 0
-                    best_choice = single_i_select(i,-D, -c, -K, self.x_relax, self.y_relax, self.z_relax, available_j_lst, beta = 0)
+                    best_choice = single_i_select(i,-D, -c, -K, np.zeros_like(self.x_relax), np.zeros_like(self.y_relax), np.zeros_like(self.z_relax), available_j_lst, beta = 1)
                     if best_choice[0] == 'z':
                         z_np[i] = 1
                     elif best_choice[0] == 'y':
@@ -490,5 +710,5 @@ class Environment:
         self.x_np = x_np
         self.y_np = y_np
         self.z_np = z_np
-        print("greedy value:", val)
+
         return

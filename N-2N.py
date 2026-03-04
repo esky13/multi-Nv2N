@@ -11,20 +11,21 @@ class Visualizer:
     def __init__(self, env):
         self.env = env
         self.fig, self.ax = plt.subplots()
-        self.ax.set_xlim(-3, 3)
-        self.ax.set_ylim(-3, 3)
+        self.ax.set_xlim(-0.5, 1.25)
+        self.ax.set_ylim(-0.5, 1)
         self.ax.set_aspect('equal')
 
         self.ani = None
 
         # 动态元素
-        self.p_scatter = self.ax.scatter([], [], c='blue', s=80, label='Pursuer')
-        self.e_scatter = self.ax.scatter([], [], c='red', s=50, label='Evader')
+        self.p_scatter = self.ax.scatter([], [], c='blue', s=50, label='Pursuer')
+        self.e_scatter = self.ax.scatter([], [], c='red', s=60, marker='^', label='Evader')
+        self.e_captured_scatter = self.ax.scatter([], [], s=60, marker='^', facecolor='none', edgecolors='red', label='Captured Evader')
         self.crosses = []  # 被捕逃者 X 标记
 
         # 轨迹
-        self.traj_lines_p = [self.ax.plot([], [], 'b-', linewidth=1)[0] for _ in env.pursuers]
-        self.traj_lines_e = [self.ax.plot([], [], 'r-', linewidth=1)[0] for _ in env.evaders]
+        self.traj_lines_p = [self.ax.plot([], [], 'b-', linewidth=1)[0] for _ in env.pursuers_vis]
+        self.traj_lines_e = [self.ax.plot([], [], 'r-', linewidth=1)[0] for _ in env.evaders_vis]
 
         # 匹配连线
         self.red_lines = []   # x[i,j] 红色实线
@@ -55,34 +56,38 @@ class Visualizer:
 
         if not alive:
             self.ani.event_source.stop()
+            return
 
         # 捕者和逃者的位置
-        P = np.array([p.pos for p in env.pursuers])
-        E = np.array([e.pos for e in env.evaders])
+        P = np.array([p.pos for p in env.pursuers_vis])
+        E = np.array([e.pos for e in env.evaders_vis if e.alive])
+        E_captured = np.array([e.pos for e in env.evaders_vis if not e.alive])
 
         self.p_scatter.set_offsets(P)
         self.e_scatter.set_offsets(E)
+        if len(E_captured) != 0:
+            self.e_captured_scatter.set_offsets(E_captured)
 
         # 更新轨迹
-        for i, p in enumerate(env.pursuers):
+        for i, p in enumerate(env.pursuers_vis):
             H = np.array(p.history)
             self.traj_lines_p[i].set_data(H[:, 0], H[:, 1])
 
-        for i, e in enumerate(env.evaders):
+        for i, e in enumerate(env.evaders_vis):
             H = np.array(e.history)
             self.traj_lines_e[i].set_data(H[:, 0], H[:, 1])
 
-        # 更新被捕逃者的叉叉
-        for c in self.crosses:
-            c.remove()
-        self.crosses = []
+        # # 更新被捕逃者的叉叉
+        # for c in self.crosses:
+        #     c.remove()
+        # self.crosses = []
 
-        for e in env.evaders:
-            if not e.alive:
-                x, y = e.pos
-                c = self.ax.text(x, y, "X", color="black", fontsize=16,
-                                 ha='center', va='center', fontweight='bold')
-                self.crosses.append(c)
+        # for e in env.evaders_vis:
+        #     if not e.alive:
+        #         x, y = e.pos
+        #         c = self.ax.text(x, y, "X", color="black", fontsize=16,
+        #                          ha='center', va='center', fontweight='bold')
+        #         self.crosses.append(c)
 
         # 更新红色/蓝色连线
         for line in self.red_lines + self.blue_lines:
@@ -90,19 +95,19 @@ class Visualizer:
         self.red_lines = []
         self.blue_lines = []
 
-        self.set_matches(env.x_matches, env.y_matches)
+        self.set_matches(env.x_matches_vis, env.y_matches_vis)
 
         # 实线
         for i, j in self.x_matches:
-            if j >= 6:
+            if j >= len(env.evaders_vis):
                 continue
-            p = env.pursuers[i].pos
-            e = env.evaders[j].pos
+            p = env.pursuers_vis[i].pos
+            e = env.evaders_vis[j].pos
             line, = self.ax.plot([p[0], e[0]], [p[1], e[1]], c='green', linestyle='-', linewidth=2)
             self.red_lines.append(line)
 
         # 虚线
-        for i in range(3):
+        for i in range(env.M):
             x_evs = [j for p, j in self.x_matches if p == i]
             y_evs = [k for p, k in self.y_matches if p == i]
 
@@ -110,15 +115,17 @@ class Visualizer:
             if x_evs and y_evs:
                 j = x_evs[0]
                 k = y_evs[0]
-                if j >= 6 or k >= 6:
+                if j >= len(env.evaders_vis):
                     continue
-                e1 = env.evaders[j].pos
-                e2 = env.evaders[k].pos
+                if k >= len(env.evaders_vis):
+                    continue
+                e1 = env.evaders_vis[j].pos
+                e2 = env.evaders_vis[k].pos
                 line, = self.ax.plot([e1[0], e2[0]], [e1[1], e2[1]], c='green', linestyle='--', linewidth=2)
                 self.blue_lines.append(line)
         if self.initial == False:
             self.initial = True
-            plt.savefig("./fig/mid/t=0.png",dpi=300)
+            plt.savefig("./fig/mid/t=0.png",dpi=300,bbox_inches='tight')
         
         self.fig.canvas.draw()
         buf = self.fig.canvas.buffer_rgba()
@@ -138,10 +145,10 @@ def run_simulation(M=3, N=6):
     plt.show()
     
     import imageio.v2 as imageio
-    imageio.mimsave("./fig/mid/capture_simulation.gif", vis.frames, fps=20)
+    imageio.mimsave("./fig/mid/capture_simulation.gif", vis.frames, fps=15)
 
     # writer = FFMpegWriter(fps=20)
 
 
 if __name__ == "__main__":
-    run_simulation(M=5, N=11)
+    run_simulation(M=3, N=7)
