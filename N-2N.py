@@ -11,8 +11,8 @@ class Visualizer:
     def __init__(self, env):
         self.env = env
         self.fig, self.ax = plt.subplots()
-        self.ax.set_xlim(-0.5, 1.25)
-        self.ax.set_ylim(-0.5, 1)
+        self.ax.set_xlim(-1, 1.5)
+        self.ax.set_ylim(-1, 1)
         self.ax.set_aspect('equal')
 
         self.ani = None
@@ -145,7 +145,7 @@ def run_simulation(M=3, N=6):
     plt.show()
     
     import imageio.v2 as imageio
-    imageio.mimsave("./fig/mid/capture_simulation.gif", vis.frames, fps=15)
+    imageio.mimsave("./fig/mid/capture_simulation_simple.gif", vis.frames, fps=15, loop=0)
 
     # writer = FFMpegWriter(fps=20)
 

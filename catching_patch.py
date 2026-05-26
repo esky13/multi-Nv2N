@@ -65,6 +65,30 @@ def maximize_t(alpha, xP, xE, xE2):
 
     return theta_opt[0], t_opt[0]
 
+def maximize_t_theta(alpha, xP, xE, xE2):
+    """
+    求 theta ∈ [-pi, pi] 上最大化 t(theta)
+    返回 (theta*, t(theta*))
+    """
+
+    init_theta = np.arctan2(xE[1] - xP[1], xE[0] - xP[0])
+
+    # 使用 minimize（需要将单变量包装成数组）
+    result = minimize(
+        lambda th: -t_value(th[0], alpha, xP, xE, xE2),  # th是数组，取第一个元素
+        x0=[init_theta],  # 初始值作为数组
+        bounds=[(-np.pi, np.pi)],  # 边界也是数组形式
+        method='L-BFGS-B'  # 支持边界约束的方法
+    )
+
+    theta_opt = result.x
+    A_circle_center = 1/(1-alpha**2)*(xE-alpha**2*xP)
+    A_circle_radius = alpha/(1-alpha**2)*np.linalg.norm(xE-xP)
+    target_x = A_circle_center[0] + A_circle_radius * np.sin(theta_opt)
+    target_y = A_circle_center[1] + A_circle_radius * np.cos(theta_opt)
+    theta = np.arctan2(target_y - xP[1], target_x - xP[0])
+    return theta
+
 def get_strategy_from_mid_point(alpha, xP, xE1, xE2, theta):
     dPE1 = np.linalg.norm(xP-xE1)
     mid_target_x = (xE1[0]-alpha**2*xP[0])/(1-alpha**2)+alpha/(1-alpha**2)*dPE1*np.cos(theta)

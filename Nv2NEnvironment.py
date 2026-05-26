@@ -6,10 +6,12 @@ import time
 from gurobipy import Model, GRB, quicksum
 from greedy import greedy_round, repair_conflicts_by_j, single_i_select
 
-from catching_patch import maximize_t, get_single_t, get_strategy_from_mid_point
+from catching_patch import maximize_t, get_single_t, get_strategy_from_mid_point, maximize_t_theta
 from singular_strategy import get_strategy_wsingular
 
 import copy
+
+from double_integrate_model import simple_solve, double_integrate_model_step
 
 # ================================================================
 # 基础 Agent 类
@@ -22,6 +24,8 @@ class Agent:
         self.alive = True
         self.name = name
 
+        self.vel = np.array([0, 0], dtype=float)
+
     def step(self, v, u):
         if not self.alive:
             return
@@ -30,6 +34,13 @@ class Agent:
 
         self.pos += np.array([dx, dy])
         self.history.append(self.pos.copy())
+
+    def state_update(self, pos_x, pos_y, vel_x, vel_y):
+        self.pos = np.array([pos_x, pos_y], dtype=float).flatten()
+        self.vel = np.array([vel_x, vel_y], dtype=float).flatten()
+        self.history.append(self.pos.copy())
+
+
 
 
 # ================================================================
@@ -66,6 +77,7 @@ class Environment:
         self.pursuers = []
         self.evaders = []
         self.alpha = 0.5
+        self.mu = 1
 
         self.t = 0
         self.count = 0
@@ -87,7 +99,7 @@ class Environment:
         self.pursuers_vis = copy.deepcopy(self.pursuers)
         self.evaders_vis = copy.deepcopy(self.evaders)
 
-        self.capture_radius = 0.02
+        self.capture_radius = 0.05
 
         self.x_np = np.zeros((M, self.N, self.N))
         self.y_np = np.zeros((M, self.N))
@@ -360,6 +372,7 @@ class Environment:
 
         self.get_xy_matches()
 
+        # simple motion step
         for i in range(self.M):
             theta_P1 = self.get_strategy(i)
             if theta_P1:
@@ -369,6 +382,41 @@ class Environment:
             thetaE = self.evaders[j].compute_action(self)
             self.evaders[j].step(0.5, thetaE)
             self.evaders_vis[int(self.evaders[j].name)].step(0.5, thetaE)
+        ##
+        
+        # #double integrator step
+        # dt = 0.03
+        # for i in range(self.M):
+        #     thetaP = np.nan
+        #     for j in range(self.N):
+        #         if self.y_np[i,j] > 0.5:
+        #             pursuer_target = j
+        #             thetaP, _, _ = simple_solve(self.pursuers[i].pos,self.pursuers[i].vel,
+        #                                     self.evaders[pursuer_target].pos,self.evaders[pursuer_target].vel,
+        #                                     self.mu,self.alpha)
+        #         for k in range(self.N):
+        #             if self.x_np[i,j,k] > 0.5:
+        #                 pursuer_target = j
+        #                 thetaP = maximize_t_theta(self.alpha, self.pursuers[i].pos+self.pursuers[i].vel/self.mu,
+        #                                         self.evaders[j].pos+self.evaders[j].vel/self.mu, self.evaders[k].pos)
+        #     if not np.isnan(thetaP):
+        #         newx, newy, newvx, newvy = double_integrate_model_step(self.pursuers[i].pos,self.pursuers[i].vel,
+        #                                                                     1,thetaP,dt,self.mu)
+        #         self.pursuers[i].state_update(newx, newy, newvx, newvy)
+        #         self.pursuers_vis[i].state_update(newx, newy, newvx, newvy)
+            
+        # for j in range(self.N):
+        #     p_idx = self.get_closest_p_idx(self.evaders[j].pos)
+        #     _, thetaE, _ = simple_solve(self.pursuers[p_idx].pos,self.pursuers[p_idx].vel,
+        #                                 self.evaders[j].pos,self.evaders[j].vel,
+        #                                 self.mu,self.alpha)
+        #     newx, newy, newvx, newvy = double_integrate_model_step(self.evaders[j].pos,self.evaders[j].vel,
+        #                                                            self.alpha,thetaE,dt,self.mu)
+        #     self.evaders[j].state_update(newx, newy, newvx, newvy)
+        #     self.evaders_vis[int(self.evaders[j].name)].state_update(newx, newy, newvx, newvy)
+        ##
+
+
         self.check_capture()
         
         Alive = False
@@ -431,6 +479,14 @@ class Environment:
             dis[i] = np.linalg.norm(posP - posE)
         closest_p = np.argmin(dis)
         return self.pursuers[closest_p].pos
+
+    def get_closest_p_idx(self,posE):
+        dis = np.zeros(self.M)
+        for i, p in enumerate(self.pursuers):
+            posP = p.pos
+            dis[i] = np.linalg.norm(posP - posE)
+        closest_p = np.argmin(dis)
+        return closest_p
 
     def get_strategy(self,i):
         j_list = [j for (ii, j) in self.x_matches if ii == i]
